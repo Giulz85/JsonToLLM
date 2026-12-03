@@ -18,7 +18,8 @@ With JsonToLLM, you can:
 ## 🚀 Features
 
 * Transform JSON using a declarative template syntax
-* Support for embedded expressions like `@value(path)` and `@formatdate()`
+* Support for embedded expressions like `@value(path)`, `@formatdate()` and `@lookup()`
+* Pluggable lookup tables (`ILookupProvider`) loaded once at startup, e.g. from a database or Azure Table Storage
 * Powerful iteration through `@operator: each`
 * Works with nested objects and arrays
 * Easily extensible through a clean architecture (`IExpressionEngine`, `IFactoryOperator`)
@@ -200,10 +201,64 @@ var result = transformer.Transform(template, ctx);
 
 ---
 
+### Lookups with `@lookup`
+
+`@lookup(lookupName, key, defaultValue)` translates a code into a label using a named lookup table.
+If the lookup or the key does not exist, `defaultValue` is returned.
+
+```json
+{ "payment": "@lookup(paymentMethods, @value(method), Unknown)" }
+```
+
+With `method = "DC"` and a `paymentMethods` lookup containing `DC -> Debit card`, the result is `"Debit card"`.
+With an unknown code (or an unknown lookup name) the result is `"Unknown"`.
+
+* The lookup name is **case-insensitive**; the key is an **exact** match.
+* Whitespace around the arguments is ignored; use backticks for literals, e.g. `` `a b` ``.
+* If the default is omitted, the string `"null"` is returned (same behavior as `@value`).
+
+#### Providing lookups
+
+Implement `ILookupProvider` once per lookup table and register it in DI. Providers can be async (database, HTTP, Table Storage, ...); a synchronous source can simply return `Task.FromResult(...)`.
+
+```csharp
+public class PaymentMethodsProvider : ILookupProvider
+{
+    public string LookupName => "paymentMethods";
+
+    public Task<IReadOnlyDictionary<string, string>> GetLookupAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>
+        {
+            ["DC"] = "Debit card",
+            ["CC"] = "Credit card"
+        });
+}
+
+// Program.cs
+services.AddSingleton<ILookupProvider, PaymentMethodsProvider>();
+services.AddJsonToLLM(configuration);   // registers ILookupCatalog and loads it at host startup
+```
+
+All lookups are loaded **once** when the host starts (via an `IHostedService`), so a lookup that fails to load makes the application fail fast at startup instead of in the middle of a request. Lookup names must be unique across providers.
+
+If you don't use a generic host (console app, tests), initialize the catalog yourself before evaluating expressions:
+
+```csharp
+var catalog = new LookupCatalog(new ILookupProvider[] { new PaymentMethodsProvider() });
+await catalog.InitializeAsync();
+
+var engine = new ExpressionEngine(catalog);
+```
+
+Using `@lookup` without a catalog, or before the catalog is initialized, throws an `InvalidOperationException`.
+
+---
+
 ## 🧠 Architecture Overview
 
 * **TemplateEngine** – the main orchestrator that parses the template and executes transformations.
-* **ExpressionEngine** – evaluates inline expressions such as `@value()` and `@formatdate()`.
+* **ExpressionEngine** – evaluates inline expressions such as `@value()`, `@formatdate()` and `@lookup()`.
+* **LookupCatalog** – in-memory snapshot of all registered `ILookupProvider` lookups, used by `@lookup()`.
 * **FactoryOperator** – handles higher-level operators such as `@operator: each`.
 * **TemplateContext** – carries the input and contextual data during the transformation.
 
