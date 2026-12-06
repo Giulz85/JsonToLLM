@@ -1,4 +1,4 @@
-﻿using JsonToLLM.Abstraction.Expressions;
+﻿using JsonToLLM.Abstractions.Expressions;
 using JsonToLLM.Helpers;
 using JsonToLLM.Model;
 using Newtonsoft.Json;

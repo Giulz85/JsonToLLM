@@ -1,4 +1,4 @@
-using JsonToLLM.Abstraction.Expressions;
+using JsonToLLM.Abstractions.Expressions;
 using Microsoft.Extensions.Hosting;
 
 namespace JsonToLLM.Expressions;

@@ -1,4 +1,4 @@
-﻿using JsonToLLM.Abstraction.Expressions;
+﻿using JsonToLLM.Abstractions.Expressions;
 using JsonToLLM.Expressions;
 using JsonToLLM.Settings;
 using Microsoft.Extensions.Configuration;

@@ -1,4 +1,4 @@
-namespace JsonToLLM.Abstraction.Expressions;
+namespace JsonToLLM.Abstractions.Expressions;
 
 /// <summary>
 /// Supplies a single named lookup table (key -> value) to the <see cref="ILookupCatalog"/>.

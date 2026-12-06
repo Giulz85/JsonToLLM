@@ -4,7 +4,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System.Globalization;
 using Microsoft.CodeAnalysis.Scripting;
-using JsonToLLM.Abstraction.Expressions;
+using JsonToLLM.Abstractions.Expressions;
 
 namespace JsonToLLM.Model;
 

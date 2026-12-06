@@ -1,4 +1,4 @@
-using JsonToLLM.Abstraction.Expressions;
+using JsonToLLM.Abstractions.Expressions;
 using JsonToLLM.Expressions;
 using Xunit;
 

@@ -1,4 +1,4 @@
-namespace JsonToLLM.Abstraction.Expressions;
+namespace JsonToLLM.Abstractions.Expressions;
 
 /// <summary>
 /// Read-only, in-memory snapshot of all registered <see cref="ILookupProvider"/> lookups.
