@@ -15,6 +15,12 @@ public interface ILookupCatalog
     Task InitializeAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Reloads <paramref name="lookupName"/> (case-insensitive), or all lookups when <c>null</c>.
+    /// </summary>
+    /// <exception cref="ArgumentException">No provider is registered for <paramref name="lookupName"/>.</exception>
+    Task RefreshAsync(string? lookupName = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Returns the value for <paramref name="key"/> in <paramref name="lookupName"/> (name is case-insensitive,
     /// key is exact), or <c>null</c> if either is unknown.
     /// </summary>

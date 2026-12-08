@@ -1,5 +1,5 @@
 ﻿using JsonToLLM.Abstractions.Expressions;
-using JsonToLLM.Expressions;
+using JsonToLLM.Services;
 using JsonToLLM.Settings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,13 +19,16 @@ namespace JsonToLLM.Extensions
             services.TryAdd(ServiceDescriptor.Transient<ITemplateEngine, TemplateEngine>());
             services.TryAdd(ServiceDescriptor.Transient<IFactoryOperator, FactoryOperator>());
 
-            // Lookups: register ILookupProvider implementations; the catalog is loaded once at host startup.
             services.TryAddSingleton<ILookupCatalog, LookupCatalog>();
             services.AddHostedService<LookupCatalogInitializer>();
 
             return services;
         }
 
-       
+        public static IServiceCollection AddLookupProvider<T>(this IServiceCollection services) where T : class, ILookupProvider
+        {
+            services.TryAddEnumerable(ServiceDescriptor.Singleton<ILookupProvider, T>());
+            return services;
+        }
     }
 }

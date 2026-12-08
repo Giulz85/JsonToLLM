@@ -19,7 +19,7 @@ With JsonToLLM, you can:
 
 * Transform JSON using a declarative template syntax
 * Support for embedded expressions like `@value(path)`, `@formatdate()` and `@lookup()`
-* Pluggable lookup tables (`ILookupProvider`) loaded once at startup, e.g. from a database or Azure Table Storage
+* Pluggable lookup tables (`ILookupProvider`) loaded at startup and optionally refreshed when stale, e.g. from a database or Azure Table Storage
 * Powerful iteration through `@operator: each`
 * Works with nested objects and arrays
 * Easily extensible through a clean architecture (`IExpressionEngine`, `IFactoryOperator`)
@@ -226,6 +226,9 @@ public class PaymentMethodsProvider : ILookupProvider
 {
     public string LookupName => "paymentMethods";
 
+    // Optional: consider the data stale after 5 minutes (default: null = load once at startup)
+    public TimeSpan? RefreshInterval => TimeSpan.FromMinutes(5);
+
     public Task<IReadOnlyDictionary<string, string>> GetLookupAsync(CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>
         {
@@ -235,11 +238,19 @@ public class PaymentMethodsProvider : ILookupProvider
 }
 
 // Program.cs
-services.AddSingleton<ILookupProvider, PaymentMethodsProvider>();
+services.AddLookupProvider<PaymentMethodsProvider>();
 services.AddJsonToLLM(configuration);   // registers ILookupCatalog and loads it at host startup
 ```
 
-All lookups are loaded **once** when the host starts (via an `IHostedService`), so a lookup that fails to load makes the application fail fast at startup instead of in the middle of a request. Lookup names must be unique across providers.
+All lookups are loaded when the host starts (via a hosted service), so a lookup that fails to load makes the application fail fast at startup instead of in the middle of a request. Lookup names must be unique across providers.
+
+#### Keeping lookups up to date
+
+* **`RefreshInterval`** – how long loaded data is considered fresh (default `null` = never stale). The catalog remembers when each lookup was loaded. When a `@lookup` read finds the data older than the interval, it **reloads first and answers from the fresh data**; concurrent readers of that lookup wait for the single reload, and the new data replaces the old one atomically. There is no timer or background thread: a lookup that nobody reads is not reloaded.
+* **Failures** – if the reload fails, a warning is logged (via `ILogger<LookupCatalog>`) and the **stale data keeps being served**; the next reload attempt happens one interval later, so a down source isn't hit by every read.
+* **`ILookupCatalog.RefreshAsync(lookupName?)`** – forces a reload on demand (e.g. from an admin endpoint or when you receive a "data changed" message). Pass a name to reload one lookup, or nothing to reload all of them (all-or-nothing). If it fails the exception is thrown and the previous data is kept.
+
+Because `@lookup` evaluation is synchronous, the read that finds expired data blocks while the provider loads, so keep providers fast and give them a timeout. Providers are called repeatedly, so keep them cheap and idempotent. In multi-instance deployments instances may briefly disagree. Lazy refresh works with or without a generic host.
 
 If you don't use a generic host (console app, tests), initialize the catalog yourself before evaluating expressions:
 

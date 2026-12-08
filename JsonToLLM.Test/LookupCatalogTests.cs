@@ -1,5 +1,5 @@
 using JsonToLLM.Abstractions.Expressions;
-using JsonToLLM.Expressions;
+using JsonToLLM.Services;
 using Xunit;
 
 namespace JsonToLLM.Test;
