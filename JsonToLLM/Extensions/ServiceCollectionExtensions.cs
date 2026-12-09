@@ -1,12 +1,9 @@
-﻿using JsonToLLM.Settings;
+﻿using JsonToLLM.Abstractions.Expressions;
+using JsonToLLM.Services;
+using JsonToLLM.Settings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace JsonToLLM.Extensions
 {
@@ -21,13 +18,17 @@ namespace JsonToLLM.Extensions
             services.TryAdd(ServiceDescriptor.Transient<IExpressionEngine, ExpressionEngine>());
             services.TryAdd(ServiceDescriptor.Transient<ITemplateEngine, TemplateEngine>());
             services.TryAdd(ServiceDescriptor.Transient<IFactoryOperator, FactoryOperator>());
-            
-            
 
+            services.TryAddSingleton<ILookupCatalog, LookupCatalog>();
+            services.AddHostedService<LookupCatalogInitializer>();
 
             return services;
         }
 
-       
+        public static IServiceCollection AddLookupProvider<T>(this IServiceCollection services) where T : class, ILookupProvider
+        {
+            services.TryAddEnumerable(ServiceDescriptor.Singleton<ILookupProvider, T>());
+            return services;
+        }
     }
 }

@@ -18,7 +18,8 @@ With JsonToLLM, you can:
 ## 🚀 Features
 
 * Transform JSON using a declarative template syntax
-* Support for embedded expressions like `@value(path)` and `@formatdate()`
+* Support for embedded expressions like `@value(path)`, `@formatdate()` and `@lookup()`
+* Pluggable lookup tables (`ILookupProvider`) loaded at startup and optionally refreshed when stale, e.g. from a database or Azure Table Storage
 * Powerful iteration through `@operator: each`
 * Works with nested objects and arrays
 * Easily extensible through a clean architecture (`IExpressionEngine`, `IFactoryOperator`)
@@ -200,10 +201,75 @@ var result = transformer.Transform(template, ctx);
 
 ---
 
+### Lookups with `@lookup`
+
+`@lookup(lookupName, key, defaultValue)` translates a key into a label using a named lookup table.
+If the lookup or the key does not exist, `defaultValue` is returned.
+
+```json
+{ "payment": "@lookup(paymentMethods, @value(method), Unknown)" }
+```
+
+With `method = "DC"` and a `paymentMethods` lookup containing `DC -> Debit card`, the result is `"Debit card"`.
+With an unknown key (or an unknown lookup name) the result is `"Unknown"`.
+
+* The lookup name is **case-insensitive**; the key is an **exact** match.
+* Whitespace around the arguments is ignored; use backticks for literals, e.g. `` `a b` ``.
+* If the default is omitted, the string `"null"` is returned (same behavior as `@value`).
+
+#### Providing lookups
+
+Implement `ILookupProvider` once per lookup table and register it in DI. Providers can be async (database, HTTP, Table Storage, ...); a synchronous source can simply return `Task.FromResult(...)`.
+
+```csharp
+public class PaymentMethodsProvider : ILookupProvider
+{
+    public string LookupName => "paymentMethods";
+
+    // Optional: consider the data stale after 5 minutes (default: null = load once at startup)
+    public TimeSpan? RefreshInterval => TimeSpan.FromMinutes(5);
+
+    public Task<IReadOnlyDictionary<string, string>> GetLookupAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>
+        {
+            ["DC"] = "Debit card",
+            ["CC"] = "Credit card"
+        });
+}
+
+// Program.cs
+services.AddLookupProvider<PaymentMethodsProvider>();
+services.AddJsonToLLM(configuration);   // registers ILookupCatalog and loads it at host startup
+```
+
+All lookups are loaded when the host starts (via a hosted service), so a lookup that fails to load makes the application fail fast at startup instead of in the middle of a request. Lookup names must be unique across providers.
+
+#### Keeping lookups up to date
+
+* **`RefreshInterval`** – how long loaded data is considered fresh (default `null` = never stale). The catalog remembers when each lookup was loaded. When a `@lookup` read finds the data older than the interval, it **reloads first and answers from the fresh data**; concurrent readers of that lookup wait for the single reload, and the new data replaces the old one atomically. There is no timer or background thread: a lookup that nobody reads is not reloaded.
+* **Failures** – if the reload fails, a warning is logged (via `ILogger<LookupCatalog>`) and the **stale data keeps being served**; the next reload attempt happens one interval later, so a down source isn't hit by every read.
+* **`ILookupCatalog.RefreshAsync(lookupName?)`** – forces a reload on demand (e.g. from an admin endpoint or when you receive a "data changed" message). Pass a name to reload one lookup, or nothing to reload all of them (all-or-nothing). If it fails the exception is thrown and the previous data is kept.
+
+Because `@lookup` evaluation is synchronous, the read that finds expired data blocks while the provider loads, so keep providers fast and give them a timeout. Providers are called repeatedly, so keep them cheap and idempotent. In multi-instance deployments instances may briefly disagree. Lazy refresh works with or without a generic host.
+
+If you don't use a generic host (console app, tests), initialize the catalog yourself before evaluating expressions:
+
+```csharp
+var catalog = new LookupCatalog(new ILookupProvider[] { new PaymentMethodsProvider() });
+await catalog.InitializeAsync();
+
+var engine = new ExpressionEngine(catalog);
+```
+
+Using `@lookup` without a catalog, or before the catalog is initialized, throws an `InvalidOperationException`.
+
+---
+
 ## 🧠 Architecture Overview
 
 * **TemplateEngine** – the main orchestrator that parses the template and executes transformations.
-* **ExpressionEngine** – evaluates inline expressions such as `@value()` and `@formatdate()`.
+* **ExpressionEngine** – evaluates inline expressions such as `@value()`, `@formatdate()` and `@lookup()`.
+* **LookupCatalog** – in-memory snapshot of all registered `ILookupProvider` lookups, used by `@lookup()`.
 * **FactoryOperator** – handles higher-level operators such as `@operator: each`.
 * **TemplateContext** – carries the input and contextual data during the transformation.
 
