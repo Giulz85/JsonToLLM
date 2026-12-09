@@ -203,7 +203,7 @@ var result = transformer.Transform(template, ctx);
 
 ### Lookups with `@lookup`
 
-`@lookup(lookupName, key, defaultValue)` translates a code into a label using a named lookup table.
+`@lookup(lookupName, key, defaultValue)` translates a key into a label using a named lookup table.
 If the lookup or the key does not exist, `defaultValue` is returned.
 
 ```json
@@ -211,7 +211,7 @@ If the lookup or the key does not exist, `defaultValue` is returned.
 ```
 
 With `method = "DC"` and a `paymentMethods` lookup containing `DC -> Debit card`, the result is `"Debit card"`.
-With an unknown code (or an unknown lookup name) the result is `"Unknown"`.
+With an unknown key (or an unknown lookup name) the result is `"Unknown"`.
 
 * The lookup name is **case-insensitive**; the key is an **exact** match.
 * Whitespace around the arguments is ignored; use backticks for literals, e.g. `` `a b` ``.
